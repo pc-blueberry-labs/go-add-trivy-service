@@ -76,6 +76,25 @@ spec:
       runAfter:
         - git-checkout
     
+    - name: trivy-scan
+      taskSpec:
+        params:
+          - name: image-name
+            type: string
+        steps:
+          - name: scan
+            image: aquasec/trivy:latest
+            script: |
+              #!/bin/sh
+              set -e
+              echo "Scanning image: $(params.image-name)"
+              trivy image --severity HIGH,CRITICAL $(params.image-name)
+      params:
+        - name: image-name
+          value: $(params.image-name):$(params.image-tag)
+      runAfter:
+        - build-image
+    
     - name: kustomize-build
       taskRef:
         resolver: git
@@ -95,4 +114,4 @@ spec:
         - name: source
           workspace: source
       runAfter:
-        - build-image
+        - trivy-scan
