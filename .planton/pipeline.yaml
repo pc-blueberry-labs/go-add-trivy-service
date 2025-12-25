@@ -1,0 +1,98 @@
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: go-add-trivy-service
+spec:
+  params:
+    - name: git-url
+      type: string
+      description: Git repository clone URL
+    - name: git-revision
+      type: string
+      description: Git revision (branch, tag, or commit)
+      default: main
+    - name: image-name
+      type: string
+      description: Container image name (without tag)
+    - name: image-tag
+      type: string
+      description: Container image tag
+      default: latest
+    - name: dockerfile-path
+      type: string
+      description: Path to Dockerfile relative to repository root
+      default: ./Dockerfile
+    - name: context-dir
+      type: string
+      description: Build context directory
+      default: .
+  workspaces:
+    - name: source
+      description: Source code workspace shared across tasks
+    - name: package-credentials
+      description: Container registry credentials for pushing images
+  tasks:
+    - name: git-checkout
+      taskRef:
+        resolver: git
+        params:
+          - name: url
+            value: https://github.com/plantoncloud/tekton-hub
+          - name: revision
+            value: main
+          - name: pathInRepo
+            value: tasks/git-clone.yaml
+      params:
+        - name: url
+          value: $(params.git-url)
+        - name: revision
+          value: $(params.git-revision)
+      workspaces:
+        - name: output
+          workspace: source
+    
+    - name: build-image
+      taskRef:
+        resolver: git
+        params:
+          - name: url
+            value: https://github.com/plantoncloud/tekton-hub
+          - name: revision
+            value: main
+          - name: pathInRepo
+            value: tasks/buildkit.yaml
+      params:
+        - name: IMAGE
+          value: $(params.image-name):$(params.image-tag)
+        - name: DOCKERFILE
+          value: $(params.dockerfile-path)
+        - name: CONTEXT
+          value: $(params.context-dir)
+      workspaces:
+        - name: source
+          workspace: source
+        - name: dockerconfig
+          workspace: package-credentials
+      runAfter:
+        - git-checkout
+    
+    - name: kustomize-build
+      taskRef:
+        resolver: git
+        params:
+          - name: url
+            value: https://github.com/plantoncloud/tekton-hub
+          - name: revision
+            value: main
+          - name: pathInRepo
+            value: tasks/kustomize-build.yaml
+      params:
+        - name: image-name
+          value: $(params.image-name)
+        - name: image-tag
+          value: $(params.image-tag)
+      workspaces:
+        - name: source
+          workspace: source
+      runAfter:
+        - build-image
